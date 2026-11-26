@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dock Operations Sim</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1f23; --muted: #6b6f76; --line: #e3e1dc;
+    --floor: #fbfaf7; --outside: #e6eadf; --yard: #d9d9d6; --road: #cbcbc8; --wall: #30343b; --wall3d: #cfc9bf;
+    --accent: #2a7de1; --btn: #f0eee9; --warn: #d9480f;
+    --inb: #2a7de1; --outb: #e8590c; --ppt: #f2b705; --reach: #8b5cf6; --rack: #7c8fa6; --closed: #b9b6ae; --free: #2f9e44;
+    --pallet: #c8a06a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --panel: #1d2024; --ink: #e8e8e6; --muted: #9a9fa6; --line: #2e3238;
+      --floor: #22262b; --outside: #191d19; --yard: #2b2d30; --road: #34363a; --wall: #c9ccd1; --wall3d: #7d838c;
+      --btn: #2a2e34; --rack: #5d6f86; --closed: #4a4d52; --inb: #4c93ea; --outb: #f07a33;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #15171a; --panel: #1d2024; --ink: #e8e8e6; --muted: #9a9fa6; --line: #2e3238;
+    --floor: #22262b; --outside: #191d19; --yard: #2b2d30; --road: #34363a; --wall: #c9ccd1; --wall3d: #7d838c;
+    --btn: #2a2e34; --rack: #5d6f86; --closed: #4a4d52; --inb: #4c93ea; --outb: #f07a33;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; font-weight: 650; }
+  header h1 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  header a { color: var(--muted); font-size: 13px; text-decoration: none; margin-left: auto; }
+  header a:hover { color: var(--accent); }
+  label.ctl { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
+  select, input, button { font: inherit; color: var(--ink); background: var(--btn); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+  input[type=number] { width: 64px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); min-width: 78px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: var(--btn); }
+  .seg button.on { background: var(--ink); color: var(--panel); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+  #stage { position: relative; padding: 12px 16px; min-width: 0; }
+  #opts3d { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 10px; min-height: 32px; }
+  #opts3d .hint { color: var(--muted); font-size: 12px; }
+  #opts3d .only3d[hidden] { display: none; }
+  #viewWrap { position: relative; }
+  canvas#view { display: block; width: 100%; border-radius: 8px; background: var(--outside); cursor: grab; touch-action: none; }
+  canvas#view[hidden], #view3d[hidden] { display: none; }
+  #view3d canvas { display: block; border-radius: 8px; touch-action: none; }
+  #hud { position: absolute; top: 10px; right: 10px; display: grid; gap: 2px; text-align: right; background: color-mix(in srgb, var(--panel) 84%, transparent); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; pointer-events: none; min-width: 200px; }
+  #hud b { font-size: 26px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  #hud span { font-size: 12.5px; color: var(--muted); }
+  #hud #hLine { color: var(--ink); font-weight: 600; font-size: 13.5px; }
+  #tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12); display: none; max-width: 260px; }
+  aside { border-left: 1px solid var(--line); background: var(--panel); padding: 14px 16px; position: sticky; top: 57px; height: calc(100vh - 57px); overflow: auto; }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 8px; font-weight: 600; }
+  aside h2:first-child { margin-top: 0; }
+  .form { display: grid; gap: 8px; font-size: 13px; }
+  .form label { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); }
+  .form label > span { display: flex; align-items: center; gap: 6px; }
+  .form input[type=range] { width: 110px; }
+  .form b { color: var(--ink); font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  canvas.chart { width: 100%; display: block; }
+  #chart { height: 130px; } #gantt { height: 220px; } #heat { height: 250px; margin-top: 8px; }
+  .note { color: var(--muted); font-size: 12.5px; margin: 0 0 8px; }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; font-size: 13px; }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
+  table.kpi { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.kpi td { padding: 3px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  table.kpi td:last-child { text-align: right; font-weight: 600; }
+  ol#log { list-style: none; padding: 0; margin: 0; font-size: 12.5px; max-height: 220px; overflow: auto; }
+  ol#log li { padding: 3px 0; border-bottom: 1px solid var(--line); }
+  ol#log li.warn { color: var(--warn); }
+  ol#log time { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
+  @media (max-width: 860px) {
+    main { grid-template-columns: 1fr; }
+    aside { position: static; height: auto; border-left: 0; border-top: 1px solid var(--line); }
+    header a { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dock Operations Sim <small id="proj"></small></h1>
+  <label class="ctl">Seed <input id="seed" type="number" value="7" min="1"></label>
+  <label class="ctl">View
+    <span class="seg" id="mode"><button data-v="2d" class="on">2D</button><button data-v="3d">3D</button></span>
+  </label>
+  <button class="primary" id="play">Run</button>
+  <button id="reset">Reset</button>
+  <label class="ctl">Speed
+    <span class="seg" id="speed"><button data-v="1">1×</button><button data-v="10" class="on">10×</button><button data-v="60">60×</button><button data-v="300">300×</button></span>
+  </label>
+  <a href="https://wallacealimary-lgtm.github.io/hospital-evacuation-sim/">Hospital evacuation sim →</a>
+</header>
+<main>
+  <section id="stage">
+    <div id="opts3d">
+      <span class="only3d" hidden><label class="ctl">Walls <span class="seg" id="wallH"><button data-v="2.5" class="on">Cut away</button><button data-v="12">Full height</button></span></label></span>
+      <span class="only3d" hidden><label class="ctl">Racking <span class="seg" id="rackH"><button data-v="1" class="on">Full</button><button data-v="0.3">Low</button></span></label></span>
+      <span class="only3d" hidden><label class="ctl"><input type="checkbox" id="orbit"> Auto-orbit</label></span>
+      <span class="only3d" hidden><label class="ctl"><input type="checkbox" id="follow"> Follow a truck</label></span>
+      <span class="hint" id="hint">Scroll to zoom · drag to pan · hover a truck or forklift</span>
+    </div>
+    <div id="viewWrap">
+      <canvas id="view"></canvas>
+      <div id="view3d" hidden></div>
+      <div id="hud"><b id="hTime">06:00</b><span id="hLine"></span><span id="hSub"></span></div>
+    </div>
+    <div id="tip"></div>
+  </section>
+  <aside>
+    <h2>The day</h2>
+    <div class="form">
+      <label>Trucks per hour <span><input id="trucksPerHour" type="range" min="2" max="20" step="1" value="8"> <b data-for="trucksPerHour"></b></span></label>
+      <label>Inbound share <span><input id="inboundShare" type="range" min="0" max="1" step="0.05" value="0.5"> <b data-for="inboundShare"></b></span></label>
+      <label>Pallets per truck <span><input id="pallets" type="range" min="6" max="26" step="1" value="26"> <b data-for="pallets"></b></span></label>
+      <label>Shift length <span><input id="hours" type="range" min="2" max="12" step="1" value="8"> <b data-for="hours"></b></span></label>
+    </div>
+    <h2>Dock &amp; fleet</h2>
+    <div class="form">
+      <label>Dock doors open <span><input id="doorsOpen" type="range" min="2" max="26" step="1" value="10"> <b data-for="doorsOpen"></b></span></label>
+      <label>Dock PPTs <span><input id="ppt" type="range" min="1" max="16" step="1" value="6"> <b data-for="ppt"></b></span></label>
+      <label>Reach trucks <span><input id="reach" type="range" min="1" max="16" step="1" value="8"> <b data-for="reach"></b></span></label>
+      <label>Gate check-in <span><input id="gateTime" type="range" min="30" max="600" step="30" value="90"> <b data-for="gateTime"></b></span></label>
+      <label>Dock on (restraint, leveller) <span><input id="dockOnTime" type="range" min="30" max="600" step="30" value="120"> <b data-for="dockOnTime"></b></span></label>
+      <label>Dock off (paperwork, seal) <span><input id="dockOffTime" type="range" min="60" max="900" step="30" value="240"> <b data-for="dockOffTime"></b></span></label>
+    </div>
+    <h2>Now</h2>
+    <div class="stats">
+      <div class="stat"><b id="sOnSite">0</b><span>trucks on site</span></div>
+      <div class="stat"><b id="sWait">0</b><span>waiting for a door</span></div>
+      <div class="stat"><b id="sTurn">–</b><span>avg turnaround</span></div>
+      <div class="stat"><b id="sRate">0</b><span>pallets / hour</span></div>
+    </div>
+    <h2>Trucks over the day</h2>
+    <canvas id="chart" class="chart"></canvas>
+    <h2>Door timeline</h2>
+    <canvas id="gantt" class="chart"></canvas>
+    <h2>Results so far</h2>
+    <table class="kpi" id="kpi"></table>
+    <h2>Fleet map</h2>
+    <p class="note">Reruns the whole day for 36 fleets (dock PPTs × reach trucks, same trucks and seed) and colours each by average truck turnaround. Find the smallest fleet that keeps trucks moving.</p>
+    <button id="sweep">Run fleet map</button> <span id="sweepStatus" class="note"></span>
+    <canvas id="heat" class="chart"></canvas>
+    <h2>Key</h2>
+    <div class="legend" id="legend"></div>
+    <h2>Events</h2>
+    <ol id="log"></ol>
+  </aside>
+</main>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js" } }
+</script>
+<script type="module" src="dock-app.js"></script>
+</body>
+</html>
